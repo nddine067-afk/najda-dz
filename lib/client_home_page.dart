@@ -2,38 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'request_assistance_page.dart';
 import 'client_request_status_page.dart';
-
+import 'package:firebase_auth/firebase_auth.dart';
 class ClientHomePage extends StatelessWidget {
   const ClientHomePage({super.key});
 
   Future<void> openLatestRequestStatus(BuildContext context) async {
-    final query = await FirebaseFirestore.instance
-        .collection('requests')
-        .where('userId', isEqualTo: 'user1')
-        .orderBy('createdAt', descending: true)
-        .limit(1)
-        .get();
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context);
+  final currentUser = FirebaseAuth.instance.currentUser;
 
-    if (query.docs.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No request found'),
-        ),
-      );
-      return;
-    }
-
-    final latestDoc = query.docs.first;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ClientRequestStatusPage(
-          requestId: latestDoc.id,
-        ),
+  if (currentUser == null) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Client is not authenticated'),
       ),
     );
+    return;
   }
+
+  final query = await FirebaseFirestore.instance
+      .collection('requests')
+      .where('clientId', isEqualTo: currentUser.uid)
+      .orderBy('createdAt', descending: true)
+      .limit(1)
+      .get();
+
+  if (query.docs.isEmpty) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('No request found'),
+      ),
+    );
+    return;
+  }
+
+  final latestDoc = query.docs.first;
+
+  navigator.push(
+    MaterialPageRoute(
+      builder: (_) => ClientRequestStatusPage(
+        requestId: latestDoc.id,
+      ),
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {

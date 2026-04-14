@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'service_completed_page.dart';
 
@@ -117,24 +118,18 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
     try {
       final response = await http.get(Uri.parse(url));
 
-      if (response.statusCode != 200) {
-        return;
-      }
+      if (response.statusCode != 200) return;
 
       final data = json.decode(response.body) as Map<String, dynamic>;
       final routes = data['routes'] as List<dynamic>?;
 
-      if (routes == null || routes.isEmpty) {
-        return;
-      }
+      if (routes == null || routes.isEmpty) return;
 
       final firstRoute = routes.first as Map<String, dynamic>;
       final geometry = firstRoute['geometry'] as Map<String, dynamic>?;
       final coordinates = geometry?['coordinates'] as List<dynamic>?;
 
-      if (coordinates == null || coordinates.isEmpty) {
-        return;
-      }
+      if (coordinates == null || coordinates.isEmpty) return;
 
       final distanceMeters = (firstRoute['distance'] as num?)?.toDouble();
       final durationSeconds = (firstRoute['duration'] as num?)?.toDouble();
@@ -185,96 +180,149 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
         .update({'status': status});
   }
 
-  String _getActionText(String status) {
-    switch (status) {
-      case 'Request Sent':
-        return 'Accept Request';
-      case 'Driver Accepted':
-        return 'Start Driving';
-      case 'On the way':
-        return 'Mark as Arrived';
-      case 'Arrived':
-        return 'Start Service';
-      case 'In Service':
-        return 'Complete Service';
-      case 'Completed':
-        return 'Finish';
-      default:
-        return 'Update';
-    }
-  }
+  Future<void> _openGoogleMapsNavigation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude&travelmode=driving',
+    );
 
-  Color _getActionColor(String status) {
-    switch (status) {
-      case 'Request Sent':
-        return Colors.deepPurple;
-      case 'Driver Accepted':
-        return Colors.orange;
-      case 'On the way':
-        return Colors.blue;
-      case 'Arrived':
-        return Colors.teal;
-      case 'In Service':
-        return Colors.green;
-      case 'Completed':
-        return Colors.deepPurple;
-      default:
-        return Colors.grey;
-    }
-  }
+    final launched = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
 
-  Future<void> _handleAction(String status) async {
-    if (status == 'Request Sent') {
-      await _updateStatus('Driver Accepted');
-      return;
-    }
-
-    if (status == 'Driver Accepted') {
-      await _updateStatus('On the way');
-      return;
-    }
-
-    if (status == 'On the way') {
-      await _updateStatus('Arrived');
-      return;
-    }
-
-    if (status == 'Arrived') {
-      await _updateStatus('In Service');
-      return;
-    }
-
-    if (status == 'In Service') {
-      await _updateStatus('Completed');
-
-      if (!mounted) return;
-
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const ServiceCompletedPage(),
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open Google Maps'),
         ),
       );
-      return;
-    }
-
-    if (status == 'Completed') {
-      if (!mounted) return;
-      Navigator.of(context).pop();
     }
   }
+
+  String _getActionText(String status) {
+  switch (status) {
+    case 'Request Sent':
+      return 'Assign Driver';
+    case 'Driver Assigned':
+      return 'Start Tow Mission';
+    case 'Heading to Client':
+      return 'Mark Arrival';
+    case 'Arrived at Client':
+      return 'Confirm Vehicle Loaded';
+    case 'Vehicle Loaded':
+      return 'Drive to Destination';
+    case 'Heading to Destination':
+      return 'Complete Mission';
+    case 'Completed':
+      return 'Finish';
+    default:
+      return 'Update';
+  }
+}
+
+  Color _getActionColor(String status) {
+  switch (status) {
+    case 'Request Sent':
+      return Colors.deepPurple;
+    case 'Driver Assigned':
+      return Colors.orange;
+    case 'Heading to Client':
+      return Colors.blue;
+    case 'Arrived at Client':
+      return Colors.teal;
+    case 'Vehicle Loaded':
+      return Colors.indigo;
+    case 'Heading to Destination':
+      return Colors.green;
+    case 'Completed':
+      return Colors.grey;
+    default:
+      return Colors.grey;
+  }
+}
+
+  Color _getStatusChipColor(String status) {
+  switch (status) {
+    case 'Request Sent':
+      return Colors.deepPurple;
+    case 'Driver Assigned':
+      return Colors.orange;
+    case 'Heading to Client':
+      return Colors.blue;
+    case 'Arrived at Client':
+      return Colors.teal;
+    case 'Vehicle Loaded':
+      return Colors.indigo;
+    case 'Heading to Destination':
+      return Colors.green;
+    case 'Completed':
+      return Colors.grey;
+    default:
+      return Colors.deepPurple;
+  }
+}
+
+  Future<void> _handleAction(String status) async {
+  if (status == 'Request Sent') {
+    await _updateStatus('Driver Assigned');
+    return;
+  }
+
+  if (status == 'Driver Assigned') {
+    await _updateStatus('Heading to Client');
+    return;
+  }
+
+  if (status == 'Heading to Client') {
+    await _updateStatus('Arrived at Client');
+    return;
+  }
+
+  if (status == 'Arrived at Client') {
+    await _updateStatus('Vehicle Loaded');
+    return;
+  }
+
+  if (status == 'Vehicle Loaded') {
+    await _updateStatus('Heading to Destination');
+    return;
+  }
+
+  if (status == 'Heading to Destination') {
+    await _updateStatus('Completed');
+
+    if (!mounted) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const ServiceCompletedPage(),
+      ),
+    );
+    return;
+  }
+
+  if (status == 'Completed') {
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+}
 
   bool _isDone(String currentStatus, String step) {
-    const order = <String>[
-      'Request Sent',
-      'Driver Accepted',
-      'On the way',
-      'Arrived',
-      'In Service',
-      'Completed',
-    ];
+  const order = <String>[
+    'Request Sent',
+    'Driver Assigned',
+    'Heading to Client',
+    'Arrived at Client',
+    'Vehicle Loaded',
+    'Heading to Destination',
+    'Completed',
+  ];
 
-    return order.indexOf(currentStatus) >= order.indexOf(step);
-  }
+  return order.indexOf(currentStatus) >= order.indexOf(step);
+}
 
   void _centerOnClient(LatLng clientLocation) {
     _mapController.move(clientLocation, 15);
@@ -333,13 +381,15 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
           Expanded(
             child: Row(
               children: [
-                const Icon(Icons.route, color: Colors.deepPurple),
+                const Icon(Icons.route, color: Colors.blue),
                 const SizedBox(width: 8),
-                Text(
-                  distanceText,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                Expanded(
+                  child: Text(
+                    distanceText,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ],
@@ -350,11 +400,13 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
               children: [
                 const Icon(Icons.access_time, color: Colors.orange),
                 const SizedBox(width: 8),
-                Text(
-                  etaText,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                Expanded(
+                  child: Text(
+                    etaText,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ],
@@ -365,12 +417,101 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
     );
   }
 
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _infoCard({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.deepPurple),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: Colors.grey.shade600,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionNavButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.deepPurple,
+          side: BorderSide(color: Colors.deepPurple.withValues(alpha: 0.25)),
+          backgroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         title: const Text('Service Progress'),
-        backgroundColor: Colors.deepPurple,
+        backgroundColor: Colors.grey.shade100,
+        foregroundColor: Colors.black87,
+        elevation: 0,
         centerTitle: true,
       ),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -394,7 +535,12 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
 
           final data = snapshot.data!.data()!;
           final status = (data['status'] as String?) ?? 'Unknown';
-          final address = (data['address'] as String?) ?? 'Unknown location';
+
+          final clientAddress =
+              (data['address'] as String?) ?? 'Unknown pickup location';
+
+          final destinationAddress =
+              (data['destinationAddress'] as String?) ?? 'No destination';
 
           final latitude = (data['latitude'] is num)
               ? (data['latitude'] as num).toDouble()
@@ -412,6 +558,14 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
               ? (data['driverLng'] as num).toDouble()
               : null;
 
+          final destinationLat = (data['destinationLat'] is num)
+              ? (data['destinationLat'] as num).toDouble()
+              : null;
+
+          final destinationLng = (data['destinationLng'] is num)
+              ? (data['destinationLng'] as num).toDouble()
+              : null;
+
           final clientLocation = LatLng(latitude, longitude);
 
           final liveDriverLocation = (driverLat != null && driverLng != null)
@@ -422,26 +576,37 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
             _maybeLoadRoute(liveDriverLocation, clientLocation);
           });
 
+          final canNavigateToDestination =
+              destinationLat != null && destinationLng != null;
+
           return Stack(
             children: [
               SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [Colors.deepPurple, Colors.purple],
                         ),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.deepPurple.withValues(alpha: 0.18),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (data['fullName'] as String?) ?? '',
+                            (data['fullName'] as String?) ?? 'Client',
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 24,
@@ -450,7 +615,7 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            (data['problem'] as String?) ?? '',
+                            (data['problem'] as String?) ?? 'No problem type',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 16,
@@ -460,11 +625,15 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
-                              vertical: 6,
+                              vertical: 7,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.18),
+                              color: _getStatusChipColor(status)
+                                  .withValues(alpha: 0.22),
                               borderRadius: BorderRadius.circular(30),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.15),
+                              ),
                             ),
                             child: Text(
                               status,
@@ -474,7 +643,7 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 16),
                           Row(
                             children: [
                               Expanded(
@@ -498,20 +667,16 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                             (data['description'] as String?) ??
                                 'No description',
                           ),
-                          const SizedBox(height: 10),
-                          _topWideInfo(
-                            Icons.location_on,
-                            address,
-                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
+                    _sectionTitle('Route Overview'),
                     Container(
-                      height: 250,
+                      height: 260,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(24),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.08),
@@ -543,8 +708,8 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                                   polylines: [
                                     Polyline(
                                       points: _routePoints,
-                                      strokeWidth: 4,
-                                      color: Colors.deepPurple,
+                                      strokeWidth: 5,
+                                      color: Colors.blue,
                                     ),
                                   ],
                                 ),
@@ -563,12 +728,40 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                                   if (liveDriverLocation != null)
                                     Marker(
                                       point: liveDriverLocation,
-                                      width: 55,
-                                      height: 55,
+                                      width: 56,
+                                      height: 56,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Colors.blue,
+                                          shape: BoxShape.circle,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(alpha: 0.18),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Text(
+                                          '🚚',
+                                          style: TextStyle(fontSize: 24),
+                                        ),
+                                      ),
+                                    ),
+                                  if (destinationLat != null &&
+                                      destinationLng != null)
+                                    Marker(
+                                      point: LatLng(
+                                        destinationLat,
+                                        destinationLng,
+                                      ),
+                                      width: 52,
+                                      height: 52,
                                       child: const Icon(
-                                        Icons.local_shipping,
-                                        color: Colors.blue,
-                                        size: 34,
+                                        Icons.flag_circle,
+                                        color: Colors.green,
+                                        size: 32,
                                       ),
                                     ),
                                 ],
@@ -612,6 +805,43 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                     const SizedBox(height: 16),
                     _routeInfoCard(),
                     const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        _actionNavButton(
+                          icon: Icons.navigation_outlined,
+                          label: 'To Client',
+                          onTap: () => _openGoogleMapsNavigation(
+                            latitude: latitude,
+                            longitude: longitude,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        _actionNavButton(
+                          icon: Icons.flag_outlined,
+                          label: 'To Destination',
+                          onTap: canNavigateToDestination
+                              ? () => _openGoogleMapsNavigation(
+                                    latitude: destinationLat,
+                                    longitude: destinationLng,
+                                  )
+                              : null,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _sectionTitle('Service Details'),
+                    _infoCard(
+                      icon: Icons.location_on_outlined,
+                      label: 'Pickup',
+                      value: clientAddress,
+                    ),
+                    const SizedBox(height: 12),
+                    _infoCard(
+                      icon: Icons.flag_outlined,
+                      label: 'Destination',
+                      value: destinationAddress,
+                    ),
+                    const SizedBox(height: 18),
                     Theme(
                       data: Theme.of(context).copyWith(
                         dividerColor: Colors.transparent,
@@ -619,43 +849,48 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: Colors.grey.shade200),
                         ),
                         child: ExpansionTile(
+                          initiallyExpanded: false,
                           title: const Text(
                             'Service Timeline',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: const Text('Tap to view progress steps'),
                           childrenPadding:
-                              const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              const EdgeInsets.fromLTRB(16, 0, 16, 14),
                           children: [
-                            _buildStep(
-                              'Request Sent',
-                              _isDone(status, 'Request Sent'),
-                            ),
-                            _buildStep(
-                              'Driver Accepted',
-                              _isDone(status, 'Driver Accepted'),
-                            ),
-                            _buildStep(
-                              'On the way',
-                              _isDone(status, 'On the way'),
-                            ),
-                            _buildStep(
-                              'Arrived',
-                              _isDone(status, 'Arrived'),
-                            ),
-                            _buildStep(
-                              'In Service',
-                              _isDone(status, 'In Service'),
-                            ),
-                            _buildStep(
-                              'Completed',
-                              _isDone(status, 'Completed'),
-                            ),
-                          ],
+  _buildStep(
+    'Request Sent',
+    _isDone(status, 'Request Sent'),
+  ),
+  _buildStep(
+    'Driver Assigned',
+    _isDone(status, 'Driver Assigned'),
+  ),
+  _buildStep(
+    'Heading to Client',
+    _isDone(status, 'Heading to Client'),
+  ),
+  _buildStep(
+    'Arrived at Client',
+    _isDone(status, 'Arrived at Client'),
+  ),
+  _buildStep(
+    'Vehicle Loaded',
+    _isDone(status, 'Vehicle Loaded'),
+  ),
+  _buildStep(
+    'Heading to Destination',
+    _isDone(status, 'Heading to Destination'),
+  ),
+  _buildStep(
+    'Completed',
+    _isDone(status, 'Completed'),
+  ),
+],
                         ),
                       ),
                     ),
@@ -664,13 +899,13 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
               ),
               Positioned(
                 right: 16,
+                left: 16,
                 bottom: 20,
                 child: SizedBox(
-                  width: 180,
+                  height: 56,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _getActionColor(status),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),
@@ -682,6 +917,7 @@ class _ServiceProgressPageState extends State<ServiceProgressPage> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
+                        fontSize: 16,
                       ),
                     ),
                   ),

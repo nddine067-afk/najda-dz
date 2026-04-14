@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geolocator/geolocator.dart';
+
+import 'auth/role_page.dart';
 import 'request_assistance_page.dart';
 import 'client_request_status_page.dart';
 
@@ -18,6 +20,18 @@ class _ClientMapPageState extends State<ClientMapPage> {
 
   LatLng currentLocation = const LatLng(36.75, 3.06);
   bool isLoadingLocation = true;
+
+  Future<void> _goBackToRolePage() async {
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const RolePage(),
+      ),
+      (_) => false,
+    );
+  }
 
   Future<void> openLatestRequestStatus(BuildContext context) async {
     try {
@@ -52,10 +66,7 @@ class _ClientMapPageState extends State<ClientMapPage> {
 
   Future<void> getLocation() async {
     try {
-      bool serviceEnabled;
-      LocationPermission permission;
-
-      serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         if (!mounted) return;
         setState(() {
@@ -67,7 +78,7 @@ class _ClientMapPageState extends State<ClientMapPage> {
         return;
       }
 
-      permission = await Geolocator.checkPermission();
+      var permission = await Geolocator.checkPermission();
 
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -151,7 +162,8 @@ class _ClientMapPageState extends State<ClientMapPage> {
         children: [
           FlutterMap(
             mapController: mapController,
-            options: MapOptions(initialCenter: currentLocation,
+            options: MapOptions(
+              initialCenter: currentLocation,
               initialZoom: 12,
               interactionOptions: const InteractionOptions(
                 flags: InteractiveFlag.all,
@@ -192,7 +204,7 @@ class _ClientMapPageState extends State<ClientMapPage> {
                     child: IconButton(
                       icon: const Icon(Icons.arrow_back),
                       color: Colors.deepPurple,
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _goBackToRolePage,
                     ),
                   ),
                   const Spacer(),
@@ -206,7 +218,7 @@ class _ClientMapPageState extends State<ClientMapPage> {
                       borderRadius: BorderRadius.circular(18),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
+                          color: Colors.black.withValues(alpha: 0.08),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -222,7 +234,38 @@ class _ClientMapPageState extends State<ClientMapPage> {
                     ),
                   ),
                   const Spacer(),
-                  const SizedBox(width: 48),
+                  PopupMenuButton<String>(
+                    color: Colors.white,
+                    onSelected: (value) {
+                      if (value == 'back_to_start') {
+                        _goBackToRolePage();
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem<String>(
+                        value: 'back_to_start',
+                        child: Row(
+                          children: [
+                            Icon(Icons.home_outlined),
+                            SizedBox(width: 10),
+                            Text('Back to Start'),
+                          ],
+                        ),
+                      ),
+                    ],
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.more_vert,
+                        color: Colors.deepPurple,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -271,7 +314,8 @@ class _ClientMapPageState extends State<ClientMapPage> {
                       height: 1,
                       color: Colors.grey.shade300,
                     ),
-                    IconButton(onPressed: zoomOut,
+                    IconButton(
+                      onPressed: zoomOut,
                       icon: const Icon(Icons.remove),
                       color: Colors.deepPurple,
                       iconSize: 26,
@@ -293,7 +337,7 @@ class _ClientMapPageState extends State<ClientMapPage> {
                 borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.12),
+                    color: Colors.black.withValues(alpha: 0.12),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
@@ -377,12 +421,13 @@ class _ClientMapPageState extends State<ClientMapPage> {
                       ),
                       style: OutlinedButton.styleFrom(
                         side: BorderSide(
-                          color: Colors.deepPurple.withOpacity(0.25),
+                          color: Colors.deepPurple.withValues(alpha: 0.25),
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
                         ),
-                        backgroundColor: Colors.deepPurple.withOpacity(0.03),
+                        backgroundColor:
+                            Colors.deepPurple.withValues(alpha: 0.03),
                       ),
                     ),
                   ),
